@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 430" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Cara memasang servo di samping saklar</title>
+<desc id="d">Servo ditempel di samping saklar. Lengan servo mendatar di tengah tombol saat diam, menekan sisi atas untuk nyala dan sisi bawah untuk mati.</desc>
+<rect width="860" height="430" rx="18" fill="#f6f8f7"/>
+<rect x="36" y="60" width="250" height="310" rx="16" fill="#fff" stroke="#cdd8d5" stroke-width="3"/>
+<rect x="91" y="105" width="140" height="220" rx="10" fill="#e9eeec" stroke="#aeb9b5" stroke-width="3"/><path d="M91 215h140" stroke="#aeb9b5" stroke-width="2"/>
+<text x="161" y="400" font-size="16" font-weight="700" fill="#17211e" text-anchor="middle">Saklar dinding</text>
+<path d="M392 215 186 138" stroke="#f0a92b" stroke-width="22" stroke-linecap="round" opacity=".45"/>
+<path d="M392 215 186 292" stroke="#3d62c9" stroke-width="22" stroke-linecap="round" opacity=".4"/>
+<rect x="350" y="150" width="84" height="130" rx="10" fill="#2d57b8"/><rect x="336" y="150" width="112" height="14" rx="4" fill="#23458f"/><rect x="336" y="266" width="112" height="14" rx="4" fill="#23458f"/>
+<path d="M392 215H172" stroke="#17211e" stroke-width="22" stroke-linecap="round"/><circle cx="392" cy="215" r="20" fill="#fff" stroke="#17211e" stroke-width="5"/>
+<text x="392" y="314" font-size="16" font-weight="700" fill="#17211e" text-anchor="middle">Servo</text><text x="392" y="336" font-size="14" fill="#53625d" text-anchor="middle">double tape atau bracket</text>
+<g font-size="17"><rect x="510" y="92" width="18" height="18" rx="5" fill="#f0a92b"/><text x="540" y="107" font-weight="700" fill="#17211e">Tekan nyala</text><text x="540" y="131" font-size="15" fill="#53625d">Lengan berayun ke sisi atas tombol</text>
+<rect x="510" y="180" width="18" height="18" rx="5" fill="#17211e"/><text x="540" y="195" font-weight="700" fill="#17211e">Posisi tengah</text><text x="540" y="219" font-size="15" fill="#53625d">Diam mendatar, tidak menekan tombol.</text><text x="540" y="240" font-size="15" fill="#53625d">Saklar tetap bisa dipencet tangan.</text>
+<rect x="510" y="289" width="18" height="18" rx="5" fill="#3d62c9"/><text x="540" y="304" font-weight="700" fill="#17211e">Tekan mati</text><text x="540" y="328" font-size="15" fill="#53625d">Lengan berayun ke sisi bawah tombol</text></g>
+</svg>

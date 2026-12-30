@@ -12,6 +12,8 @@ jobs:
           node-version: 22
       - name: Hitungan kalibrasi
         run: c++ -std=c++17 -Wall -Wextra test/calibration_test.cpp -o /tmp/calibration_test && /tmp/calibration_test
+      - name: Hitungan jadwal
+        run: c++ -std=c++17 -Wall -Wextra test/schedule_test.cpp -o /tmp/schedule_test && /tmp/schedule_test
       - name: API
         run: node test/api_test.mjs
   compile:

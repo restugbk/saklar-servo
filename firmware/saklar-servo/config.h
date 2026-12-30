@@ -39,6 +39,12 @@
 // Lama halaman setup WiFi menunggu sebelum alat restart dan mencoba lagi.
 #define WIFI_PORTAL_SECONDS 180
 
+// Zona waktu bawaan dalam menit dari UTC: WIB 420, WITA 480, WIT 540.
+// Bisa diganti dari tab Setelan.
+#ifndef DEFAULT_TZ_MINUTES
+#define DEFAULT_TZ_MINUTES 420
+#endif
+
 #ifndef WEB_PORT
 #define WEB_PORT 80
 #endif

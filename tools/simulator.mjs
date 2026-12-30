@@ -12,9 +12,10 @@ const page = () => firmware('web_page.h').match(/R"HTML\(([\s\S]*)\)HTML"/)[1];
 const DEFAULTS = { neutral: 90, onPress: 35, offPress: 45, reversed: false, holdMs: 550, settleMs: 400 };
 const cfg = {
   title: firmware('config.h').match(/#define APP_TITLE "(.*)"/)[1], name: 'SAKLAR-DEMO', webPass: '', cal: { ...DEFAULTS },
+  tz: 420, schedules: [],
   mqtt: { on: false, host: '', port: 1883, user: '', pass: '', prefix: 'switch' },
 };
-let last = { state: '', source: '' }, busyUntil = 0, started = Date.now();
+let last = { state: '', source: '' }, busyUntil = 0, started = Date.now(), timer = null;
 
 // Aturannya sama dengan calibration.h
 const down = (c, on) => on !== c.reversed;
@@ -33,7 +34,7 @@ class Refuse extends Error { constructor(code, message) { super(message); this.c
 const number = (form, key, old) => {
   if (!form.has(key)) return old;
   const s = form.get(key).trim();
-  if (!/^\d{1,6}$/.test(s)) throw new Refuse(400, key === 'mqttPort' ? 'Port MQTT harus 1 sampai 65535' : 'Nilai kalibrasi harus angka');
+  if (!/^-?\d+$/.test(s) || s.length > 6) throw new Refuse(400, key === 'mqttPort' ? 'Port MQTT harus 1 sampai 65535' : 'Nilai kalibrasi harus angka');
   return Number(s);
 };
 const bool = (form, key, old) => (form.has(key) ? ['1', 'true'].includes(form.get(key)) : old);
@@ -54,8 +55,49 @@ function press(on, cal, source) {
   console.log(`servo: tekan ${last.state} ke sudut ${angle(cal, on)} selama ${cal.holdMs} ms (${source})`);
 }
 
+function command(on, source) {
+  press(on, cfg.cal, source);
+  if (timer?.on === on) timer = null;
+}
+
+// Jadwal dan hitung mundur, aturannya sama dengan schedule.h
+let checked = -1;
+setInterval(() => {
+  if (timer && Date.now() >= timer.end) command(timer.on, 'Hitung mundur');
+  const minute = Math.floor(Date.now() / 60000) + cfg.tz;
+  if (minute === checked) return;
+  checked = minute;
+  const weekday = (Math.floor(minute / 1440) + 4) % 7;
+  const due = cfg.schedules.filter(s => s.enabled && s.days >> weekday & 1 && s.minute === minute % 1440).pop();
+  if (due) command(due.on, 'Jadwal');
+}, 250);
+const findSchedule = form => {
+  const s = cfg.schedules.find(x => x.id === number(form, 'id', 0));
+  if (!s) throw new Refuse(404, 'Jadwal tidak ditemukan');
+  return s;
+};
+
 const post = {
-  '/api/switch': f => press(side(f), cfg.cal, 'Web'),
+  '/api/switch': f => command(side(f), 'Web'),
+  '/api/timer': f => {
+    const on = side(f), minutes = number(f, 'minutes', 0);
+    if (minutes < 1 || minutes > 1440) throw new Refuse(400, 'Hitung mundur harus 1 menit sampai 24 jam');
+    timer = { on, end: Date.now() + minutes * 60000 };
+  },
+  '/api/timer/cancel': () => { timer = null; },
+  '/api/schedule': f => {
+    const isNew = !number(f, 'id', 0);
+    if (isNew && cfg.schedules.length >= 10) throw new Refuse(400, 'Jadwal sudah penuh, maksimal 10');
+    const old = isNew ? { days: 0, minute: 0, on: true, enabled: true } : findSchedule(f);
+    const s = { ...old, minute: number(f, 'minute', old.minute), days: number(f, 'days', old.days), enabled: bool(f, 'enabled', old.enabled) };
+    if (s.minute < 0 || s.minute > 1439) throw new Refuse(400, 'Jam tidak valid');
+    if (s.days < 1 || s.days > 127) throw new Refuse(400, 'Pilih minimal satu hari');
+    if (f.has('state')) s.on = side(f);
+    if (isNew) for (s.id = 1; cfg.schedules.some(x => x.id === s.id);) s.id++;
+    cfg.schedules = [...cfg.schedules.filter(x => x.id !== s.id), s].sort((a, b) => a.id - b.id);
+  },
+  '/api/schedule/delete': f => { const s = findSchedule(f); cfg.schedules = cfg.schedules.filter(x => x !== s); },
+  '/api/clock': f => { if (!(Number(f.get('epoch')) >= 1700000000)) throw new Refuse(400, 'Jam tidak valid'); },
   '/api/calibration/test': f => { const on = side(f); press(on, calibration(f), 'Tes kalibrasi'); },
   '/api/calibration/neutral': f => {
     const n = f.has('neutral') ? Number(f.get('neutral')) : NaN;
@@ -74,7 +116,10 @@ const post = {
     if (next.port < 1 || next.port > 65535) throw new Refuse(400, 'Port MQTT harus 1 sampai 65535');
     if (next.on && !next.host) throw new Refuse(400, 'Alamat broker MQTT belum diisi');
     if (!next.prefix || next.prefix.length > 48 || /[#+]/.test(next.prefix)) throw new Refuse(400, 'Awalan topic MQTT tidak valid');
+    const tz = number(f, 'tz', cfg.tz);
+    if (tz < -720 || tz > 840) throw new Refuse(400, 'Zona waktu tidak valid');
     if (!next.user) next.pass = '';
+    cfg.tz = tz;
     cfg.title = title;
     cfg.name = name;
     cfg.mqtt = next;
@@ -90,6 +135,9 @@ const state = () => ({
   cal: cfg.cal, defaults: DEFAULTS, hasWebPass: !!cfg.webPass,
   mqtt: { on: cfg.mqtt.on, connected: false, host: cfg.mqtt.host, port: cfg.mqtt.port, user: cfg.mqtt.user, hasPass: !!cfg.mqtt.pass, prefix: cfg.mqtt.prefix },
   wifi: { ssid: 'WiFi-Rumah', rssi: -58, ip: '192.168.1.50', host: cfg.name.toLowerCase() + '.local' },
+  clock: { epoch: Math.floor(Date.now() / 1000), tz: cfg.tz },
+  timer: timer && { on: timer.on, left: Math.max(0, Math.ceil((timer.end - Date.now()) / 1000)) },
+  schedules: cfg.schedules,
   uptime: Math.floor((Date.now() - started) / 1000),
 });
 

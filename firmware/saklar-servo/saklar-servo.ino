@@ -23,13 +23,16 @@
 #include <LittleFS.h>
 #include <Servo.h>
 #include <Schedule.h>
+#include <sys/time.h>
 
 #include "config.h"
 #include "calibration.h"
+#include "schedule.h"
 #include "web_page.h"
 
-#define FIRMWARE_VERSION "1.0.0"
+#define FIRMWARE_VERSION "1.1.0"
 #define CONFIG_FILE      "/config.json"
+#define TIMER_FILE       "/timer.json"
 
 // ─────────────────────────── SETELAN TERSIMPAN ───────────────────────────
 struct Settings {
@@ -43,6 +46,8 @@ struct Settings {
   String      mqttPass;
   String      mqttPrefix = "switch";
   Calibration cal;
+  int         tz = DEFAULT_TZ_MINUTES;     // menit dari UTC
+  Schedule    schedules[MAX_SCHEDULES];    // nomor jadwal = posisi + 1
 };
 Settings cfg;
 
@@ -52,6 +57,8 @@ bool validName(const String &s) {
   for (size_t i = 0; i < s.length(); i++) if (!isalnum((unsigned char)s[i]) && s[i] != '-') return false;
   return true;
 }
+
+bool validTz(int minutes) { return minutes >= -12 * 60 && minutes <= 14 * 60; }
 
 bool validTitle(const String &s) {
   return s.length() >= 1 && s.length() <= 64;  // 64 byte, cukup buat 32 huruf plus emoji
@@ -94,6 +101,31 @@ void loadSettings() {
   c.holdMs   = d["holdMs"]   | c.holdMs;
   c.settleMs = d["settleMs"] | c.settleMs;
   if (!calibrationError(c)) cfg.cal = c;
+
+  int tz = d["tz"] | cfg.tz;
+  if (validTz(tz)) cfg.tz = tz;
+  for (JsonObject o : d["schedules"].as<JsonArray>()) {
+    int id = o["id"] | 0, days = o["days"] | 0, minute = o["minute"] | -1;
+    if (id < 1 || id > MAX_SCHEDULES || days < 1 || days > 127 || minute < 0 || minute > 1439) continue;
+    Schedule &s = cfg.schedules[id - 1];
+    s.days    = days;
+    s.minute  = minute;
+    s.on      = o["on"] | true;
+    s.enabled = o["enabled"] | true;
+  }
+}
+
+void putSchedules(JsonArray list) {
+  for (int i = 0; i < MAX_SCHEDULES; i++) {
+    const Schedule &s = cfg.schedules[i];
+    if (!s.days) continue;
+    JsonObject o = list.add<JsonObject>();
+    o["id"]      = i + 1;
+    o["days"]    = s.days;
+    o["minute"]  = s.minute;
+    o["on"]      = s.on;
+    o["enabled"] = s.enabled;
+  }
 }
 
 // Tulis ke file sementara dulu. Listrik mati di tengah jalan = setelan lama utuh.
@@ -114,6 +146,8 @@ bool saveSettings() {
   d["reversed"]   = cfg.cal.reversed;
   d["holdMs"]     = cfg.cal.holdMs;
   d["settleMs"]   = cfg.cal.settleMs;
+  d["tz"]         = cfg.tz;
+  putSchedules(d["schedules"].to<JsonArray>());
 
   File f = LittleFS.open("/config.tmp", "w");
   if (!f) return false;
@@ -132,6 +166,8 @@ unsigned long phaseEnd = 0;
 Calibration   moving;              // kalibrasi yang dipakai gerakan sekarang
 String        lastState;           // "on", "off", atau kosong kalau belum pernah
 String        lastSource;
+
+void publishState();
 
 void moveServo(int angle) {
   if (servo.attached()) servo.write(angle);
@@ -154,6 +190,7 @@ void pressSwitch(bool on, const Calibration &c, const char *source) {
   lastState  = on ? "on" : "off";
   lastSource = source;
   Serial.printf("[SERVO] tekan %s, sudut %d, %d ms (%s)\n", lastState.c_str(), pressAngle(c, on), c.holdMs, source);
+  publishState();
 }
 
 // Dijadwalkan tiap 10 ms dan tetap jalan walau loop() sedang menunggu jaringan,
@@ -170,9 +207,100 @@ void serviceServo() {
   phase = IDLE;
 }
 
+// ─────────────────────────── JAM, HITUNG MUNDUR, JADWAL ───────────────────────────
+// ESP8266 lupa jam tiap kali mati. Jam diambil dari internet, atau dari HP yang
+// membuka halaman web kalau tidak ada internet.
+bool          timerOn     = false;   // hitung mundur sedang jalan
+bool          timerTarget = false;   // akan menyalakan (true) atau mematikan (false)
+unsigned long timerEnd    = 0;
+
+// Detik sejak 1970 (UTC). 0 = jam belum tersetel.
+long clockNow() {
+  time_t t = time(nullptr);
+  return t > 1700000000 ? (long)t : 0;
+}
+
+// Disimpan supaya hitung mundur lanjut lagi setelah listrik mati sebentar
+void saveTimer() {
+  if (!timerOn) { LittleFS.remove(TIMER_FILE); return; }
+  if (!clockNow()) return;
+  JsonDocument d;
+  d["on"] = timerTarget;
+  d["at"] = clockNow() + (long)(timerEnd - millis()) / 1000;
+  File f = LittleFS.open(TIMER_FILE, "w");
+  if (!f) return;
+  serializeJson(d, f);
+  f.close();
+}
+
+void startTimer(bool on, unsigned long seconds) {
+  timerOn     = true;
+  timerTarget = on;
+  timerEnd    = millis() + seconds * 1000;
+}
+
+void stopTimer() {
+  timerOn = false;
+  saveTimer();
+}
+
+void restoreTimer() {
+  File f = LittleFS.open(TIMER_FILE, "r");
+  if (!f) return;
+  JsonDocument d;
+  bool ok = !deserializeJson(d, f);
+  f.close();
+  long left = (d["at"] | 0L) - clockNow();
+  if (ok && left >= -TIMER_LATE_SECONDS && left <= TIMER_MAX_MINUTES * 60L) {
+    startTimer(d["on"] | false, left > 0 ? left : 0);
+    Serial.printf("[TIMER] lanjut, sisa %ld detik\n", left > 0 ? left : 0);
+  } else {
+    LittleFS.remove(TIMER_FILE);
+  }
+}
+
+// Perintah nyala atau mati yang sebenarnya, dari mana pun datangnya.
+// Tujuan hitung mundur sudah tercapai = hitung mundurnya selesai.
+void command(bool on, const char *source) {
+  pressSwitch(on, cfg.cal, source);
+  if (timerOn && timerTarget == on) stopTimer();
+}
+
+void serviceTimers() {
+  static unsigned long checkedAt    = 0;
+  static bool          clockSeen    = false;
+  static long          checkedMinute = -1;
+  if (phase != IDLE || millis() - checkedAt < 250) return;
+  checkedAt = millis();
+
+  long now = clockNow();
+  if (now && !clockSeen) {
+    clockSeen = true;
+    Serial.println("[JAM] tersetel");
+    if (timerOn) saveTimer();
+    else         restoreTimer();
+  }
+
+  if (timerOn && (long)(millis() - timerEnd) >= 0) {
+    command(timerTarget, "Hitung mundur");
+    return;
+  }
+
+  if (!now) return;
+  long minute = (now + cfg.tz * 60L) / 60;
+  for (long m = firstMinuteToCheck(checkedMinute, minute); m <= minute; m++) {
+    checkedMinute = m;
+    int state = scheduledState(cfg.schedules, MAX_SCHEDULES, m);
+    if (state < 0) continue;
+    command(state, "Jadwal");
+    return;  // sisa menitnya diperiksa setelah servo selesai bergerak
+  }
+}
+
 // ─────────────────────────── MQTT (opsional) ───────────────────────────
 //  <prefix>/<nama>/cmd     masuk   {"cmd_id":123,"state":"on"}
 //  <prefix>/<nama>/ack     keluar  {"cmd_id":123,"state":"on"}
+//  <prefix>/<nama>/state   keluar  "on" / "off", perintah terakhir (retained)
 //  <prefix>/<nama>/status  keluar  "online" / "offline" (retained)
 WiFiClient    net;
 PubSubClient  mqtt(net);
@@ -181,6 +309,10 @@ unsigned long mqttRetryWait = 5000;
 
 String topic(const char *leaf) { return cfg.mqttPrefix + "/" + cfg.name + "/" + leaf; }
 
+void publishState() {
+  if (lastState.length() && mqtt.connected()) mqtt.publish(topic("state").c_str(), lastState.c_str(), true);
+}
+
 void onMqttMessage(char *t, byte *payload, unsigned int len) {
   if (topic("cmd") != t) return;
   JsonDocument d;
@@ -188,7 +320,7 @@ void onMqttMessage(char *t, byte *payload, unsigned int len) {
   String state = d["state"] | "";
   if (state != "on" && state != "off") { Serial.println("[MQTT] state harus on atau off, diabaikan"); return; }
 
-  pressSwitch(state == "on", cfg.cal, "MQTT");
+  command(state == "on", "MQTT");
 
   JsonDocument a;
   a["cmd_id"] = d["cmd_id"];  // dikembalikan apa adanya, angka maupun teks
@@ -223,6 +355,7 @@ void serviceMqtt() {
   if (mqtt.connect(id.c_str(), user, pass, status.c_str(), 1, true, "offline")) {
     mqtt.publish(status.c_str(), "online", true);
     mqtt.subscribe(topic("cmd").c_str(), 1);
+    publishState();
     mqttRetryWait = 5000;
     Serial.printf("[MQTT] tersambung, dengar di %s\n", topic("cmd").c_str());
   } else {
@@ -304,6 +437,18 @@ void sendState() {
   w["rssi"] = WiFi.RSSI();
   w["ip"]   = WiFi.localIP().toString();
   w["host"] = hostName() + ".local";
+  JsonObject t = d["clock"].to<JsonObject>();
+  t["epoch"] = clockNow();  // 0 = belum tersetel
+  t["tz"]    = cfg.tz;
+  if (timerOn) {
+    long left = (long)(timerEnd - millis());
+    JsonObject h = d["timer"].to<JsonObject>();
+    h["on"]   = timerTarget;
+    h["left"] = left > 0 ? (left + 999) / 1000 : 0;
+  } else {
+    d["timer"] = nullptr;
+  }
+  putSchedules(d["schedules"].to<JsonArray>());
   d["uptime"] = millis() / 1000;
   sendJson(200, d);
 }
@@ -313,8 +458,9 @@ bool readInt(const char *key, int &out) {
   if (!server.hasArg(key)) return true;
   String s = server.arg(key);
   s.trim();
-  if (!s.length() || s.length() > 6) return false;
-  for (size_t i = 0; i < s.length(); i++) if (!isdigit((unsigned char)s[i])) return false;
+  size_t digits = s[0] == '-' ? 1 : 0;
+  if (s.length() == digits || s.length() > 6) return false;
+  for (size_t i = digits; i < s.length(); i++) if (!isdigit((unsigned char)s[i])) return false;
   out = s.toInt();
   return true;
 }
@@ -346,7 +492,75 @@ bool readSide(bool &on) {
 void handleSwitch() {
   bool on;
   if (!allowed() || !readSide(on)) return;
-  pressSwitch(on, cfg.cal, "Web");
+  command(on, "Web");
+  sendState();
+}
+
+void handleTimer() {
+  bool on;
+  int  minutes = 0;
+  if (!allowed() || !readSide(on)) return;
+  if (!readInt("minutes", minutes) || minutes < 1 || minutes > TIMER_MAX_MINUTES) {
+    sendError(400, "Hitung mundur harus 1 menit sampai 24 jam");
+    return;
+  }
+  startTimer(on, minutes * 60UL);
+  saveTimer();
+  Serial.printf("[TIMER] %s dalam %d menit\n", on ? "nyala" : "mati", minutes);
+  sendState();
+}
+
+void handleTimerCancel() {
+  if (!allowed()) return;
+  stopTimer();
+  sendState();
+}
+
+// Tanpa id = jadwal baru. Dengan id = ubah yang sudah ada.
+void handleSchedule() {
+  if (!allowed()) return;
+  int id = 0;
+  if (!readInt("id", id) || id < 0 || id > MAX_SCHEDULES || (id && !cfg.schedules[id - 1].days)) {
+    sendError(404, "Jadwal tidak ditemukan");
+    return;
+  }
+  for (int i = 0; !id && i < MAX_SCHEDULES; i++) if (!cfg.schedules[i].days) id = i + 1;
+  if (!id) { sendError(400, "Jadwal sudah penuh, maksimal 10"); return; }
+
+  Schedule before = cfg.schedules[id - 1], s = before;
+  if (!readInt("minute", s.minute) || s.minute < 0 || s.minute > 1439) { sendError(400, "Jam tidak valid"); return; }
+  if (!readInt("days", s.days) || s.days < 1 || s.days > 127)          { sendError(400, "Pilih minimal satu hari"); return; }
+  if (server.hasArg("state") && !readSide(s.on)) return;
+  s.enabled = readBool("enabled", s.enabled);
+
+  cfg.schedules[id - 1] = s;
+  if (!saveSettings()) { cfg.schedules[id - 1] = before; sendError(500, "Gagal menyimpan ke memori alat"); return; }
+  sendState();
+}
+
+void handleScheduleDelete() {
+  if (!allowed()) return;
+  int id = 0;
+  if (!readInt("id", id) || id < 1 || id > MAX_SCHEDULES || !cfg.schedules[id - 1].days) {
+    sendError(404, "Jadwal tidak ditemukan");
+    return;
+  }
+  Schedule before = cfg.schedules[id - 1];
+  cfg.schedules[id - 1] = Schedule();
+  if (!saveSettings()) { cfg.schedules[id - 1] = before; sendError(500, "Gagal menyimpan ke memori alat"); return; }
+  sendState();
+}
+
+// Jam dari HP, cuma dipakai kalau alat belum dapat jam dari internet
+void handleClock() {
+  if (!allowed()) return;
+  long epoch = server.arg("epoch").toInt();
+  if (epoch < 1700000000) { sendError(400, "Jam tidak valid"); return; }
+  if (!clockNow()) {
+    timeval tv = { epoch, 0 };
+    settimeofday(&tv, nullptr);
+    Serial.println("[JAM] diambil dari HP");
+  }
   sendState();
 }
 
@@ -394,6 +608,7 @@ void handleSettings() {
   if (readBool("clearWebPass", false)) s.webPass  = "";
   if (!s.mqttUser.length())            s.mqttPass = "";
   s.mqttOn = readBool("mqttOn", s.mqttOn);
+  if (!readInt("tz", s.tz) || !validTz(s.tz)) { sendError(400, "Zona waktu tidak valid"); return; }
 
   if (!validTitle(s.title))                              { sendError(400, "Judul harus 1 sampai 32 huruf"); return; }
   if (!validName(s.name))                                { sendError(400, "Nama cuma boleh huruf, angka, dan strip, maksimal 24"); return; }
@@ -447,6 +662,11 @@ void setupWeb() {
   });
   server.on("/api/state", HTTP_GET, []() { if (allowed()) sendState(); });
   server.on("/api/switch", HTTP_POST, handleSwitch);
+  server.on("/api/timer", HTTP_POST, handleTimer);
+  server.on("/api/timer/cancel", HTTP_POST, handleTimerCancel);
+  server.on("/api/schedule", HTTP_POST, handleSchedule);
+  server.on("/api/schedule/delete", HTTP_POST, handleScheduleDelete);
+  server.on("/api/clock", HTTP_POST, handleClock);
   server.on("/api/calibration", HTTP_POST, handleCalibration);
   server.on("/api/calibration/test", HTTP_POST, handleTest);
   server.on("/api/calibration/neutral", HTTP_POST, handleNeutral);
@@ -473,6 +693,7 @@ void serviceButton() {
   if (millis() - since < FACTORY_RESET_MS) return;
   Serial.println("[RESET] semua setelan dihapus");
   LittleFS.remove(CONFIG_FILE);
+  LittleFS.remove(TIMER_FILE);
   WiFiManager wm;
   wm.resetSettings();
   delay(200);
@@ -517,6 +738,7 @@ void setup() {
     ESP.restart();
   }
 
+  configTime(0, 0, "id.pool.ntp.org", "pool.ntp.org", "time.google.com");
   if (MDNS.begin(hostName())) MDNS.addService("http", "tcp", WEB_PORT);
   setupWeb();
 
@@ -534,6 +756,7 @@ void setup() {
 void loop() {
   serviceServo();
   server.handleClient();
+  serviceTimers();
   serviceMqtt();
   MDNS.update();
   serviceButton();

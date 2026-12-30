@@ -9,9 +9,10 @@
 [![Lisensi: MIT](https://img.shields.io/badge/lisensi-MIT-f0a92b?labelColor=17211e)](LICENSE)
 
 **[Tampilan](#tampilan)** &nbsp;·&nbsp;
-**[Bahan](#bahan)** &nbsp;·&nbsp;
+**[Bahan dan biaya](#bahan-dan-biaya)** &nbsp;·&nbsp;
 **[Cara pasang](#cara-pasang)** &nbsp;·&nbsp;
 **[Kalibrasi](#kalibrasi)** &nbsp;·&nbsp;
+**[Jadwal](#jadwal-dan-hitung-mundur)** &nbsp;·&nbsp;
 **[Ganti merek](#ganti-jadi-merek-sendiri)** &nbsp;·&nbsp;
 **[MQTT](#kontrol-dari-luar-rumah-mqtt)** &nbsp;·&nbsp;
 **[Masalah umum](#masalah-umum)**
@@ -25,8 +26,11 @@ Servo ditempel di samping saklar dinding, lalu menekan tombolnya saat kamu pence
 ## Fitur
 
 - **Tekanan bisa diatur dari HP.** Saklar kecil, besar, atau keras tinggal disesuaikan. Tidak perlu upload ulang kode.
+- **Hitung mundur.** Matikan atau nyalakan lampu 15 menit, 1 jam, sampai 24 jam lagi.
+- **Jadwal rutin.** Misalnya nyala tiap 18:00 dan mati tiap 05:30, di hari yang kamu pilih. Jalan sendiri di alat, walau HP mati.
+- **Tidak dibatasi jarak remote.** Di rumah lewat WiFi. Dari luar rumah juga bisa, dengan [sedikit tambahan](#kontrol-dari-luar-rumah-mqtt).
 - **Kalibrasi dipandu.** Tes, jawab "saklarnya pindah?", lalu simpan.
-- **Jalan tanpa internet.** Cukup WiFi rumah. Tidak ada akun dan tidak ada server luar.
+- **Tidak butuh akun atau server luar.** Kontrol, kalibrasi, dan hitung mundur jalan di WiFi rumah walau internet mati.
 - **WiFi disetel dari HP.** Password WiFi tidak ditulis di dalam kode.
 - **Servo istirahat saat diam.** Lebih awet, tidak panas, dan tidak bergetar.
 - **Bisa masuk Home Assistant** atau panel lain lewat MQTT.
@@ -35,12 +39,14 @@ Servo ditempel di samping saklar dinding, lalu menekan tombolnya saat kamu pence
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/kontrol.png" alt="Tab Kontrol dengan tombol Nyala dan Mati"></td>
-    <td align="center" width="33%"><img src="docs/kalibrasi.png" alt="Tab Kalibrasi dengan busur gerak servo dan pengatur tekanan"></td>
-    <td align="center" width="33%"><img src="docs/setelan.png" alt="Tab Setelan untuk judul, nama alat, password, dan MQTT"></td>
+    <td align="center" width="25%"><img src="docs/kontrol.png" alt="Tab Kontrol dengan tombol Nyala, Mati, dan hitung mundur"></td>
+    <td align="center" width="25%"><img src="docs/jadwal.png" alt="Tab Jadwal dengan daftar jadwal nyala dan mati"></td>
+    <td align="center" width="25%"><img src="docs/kalibrasi.png" alt="Tab Kalibrasi dengan busur gerak servo dan pengatur tekanan"></td>
+    <td align="center" width="25%"><img src="docs/setelan.png" alt="Tab Setelan untuk judul, nama alat, zona waktu, password, dan MQTT"></td>
   </tr>
   <tr>
-    <td align="center"><b>Kontrol</b><br>Nyalakan dan matikan lampu</td>
+    <td align="center"><b>Kontrol</b><br>Lampu dan hitung mundur</td>
+    <td align="center"><b>Jadwal</b><br>Nyala dan mati otomatis</td>
     <td align="center"><b>Kalibrasi</b><br>Atur tekanan servo</td>
     <td align="center"><b>Setelan</b><br>Judul, password, MQTT</td>
   </tr>
@@ -48,16 +54,31 @@ Servo ditempel di samping saklar dinding, lalu menekan tombolnya saat kamu pence
 
 Mau coba halamannya dulu sebelum beli alat? Lihat [Coba tanpa alat](#coba-tanpa-alat).
 
-## Bahan
+## Bahan dan biaya
 
-| Bahan | Jumlah | Catatan |
-| :--- | :---: | :--- |
-| NodeMCU ESP8266 | 1 | V2 atau V3 |
-| Servo 180° | 1 | Yang kecil cukup buat saklar ringan. Saklar keras butuh servo yang lebih kuat |
-| Adaptor 5V minimal 1A | 1 | Charger HP bisa. Jangan pakai port USB laptop buat pemakaian harian |
-| Kapasitor 1000 µF 16V | 1 | Disarankan, supaya NodeMCU tidak restart saat servo menekan |
-| Kabel jumper | 3 | |
-| Double tape atau bracket | | Buat menempelkan servo |
+| Bahan | Jumlah | Perkiraan harga | Catatan |
+| :--- | :---: | :--- | :--- |
+| [NodeMCU ESP8266](https://www.tokopedia.com/find/nodemcu-esp8266-v3) | 1 | Rp45–57 ribu | V2 atau V3 |
+| [Servo 180° (SG90)](https://www.tokopedia.com/find/servo-sg90) | 1 | Rp25–33 ribu | Pilih yang 180°, bukan 360°. Saklar keras butuh servo yang lebih kuat |
+| [Adaptor 5V 2A micro USB](https://www.tokopedia.com/find/adaptor-5v-2a-micro-usb) | 1 | Rp20–35 ribu | Charger HP minimal 1A juga bisa. Jangan pakai port USB laptop buat pemakaian harian |
+| [Kapasitor 1000 µF 16V](https://www.tokopedia.com/find/elco-1000uf-16v) | 1 | Rp1–4 ribu | Disarankan, supaya NodeMCU tidak restart saat servo menekan |
+| [Kabel jumper male to female](https://www.tokopedia.com/find/kabel-jumper-male-to-female-20cm) | 3 | Rp5–17 ribu | Biasanya dijual isi 10 atau 40 |
+| [Double tape busa 3M](https://www.tokopedia.com/find/double-tape-foam-3m) | 1 rol | Rp22–26 ribu | Buat menempelkan servo. Bracket juga bisa |
+| **Total beli semua** | | **Rp118–172 ribu** | |
+| **Total kalau sudah punya charger dan double tape** | | **Rp76–111 ribu** | |
+
+Harga dilihat di Tokopedia, Desember 2026, belum termasuk ongkir. Klik nama bahannya buat lihat harga sekarang.
+
+### Dibanding penekan saklar remote yang dijual jadi
+
+| | Penekan saklar remote | RFP SAKLAR |
+| :--- | :--- | :--- |
+| Harga | [Mulai Rp54.000, banyak yang di atas Rp170.000](https://www.tokopedia.com/find/bot-rf) | Rp76–172 ribu |
+| Dikontrol dari | Remote bawaannya | HP, laptop, atau apa saja yang punya browser |
+| Jangkauan | Banyak yang tertulis 20 meter | Sejauh WiFi rumah, atau dari mana saja dengan [tambahan ini](#kontrol-dari-luar-rumah-mqtt) |
+| Jadwal dan hitung mundur | Tergantung model | Ada |
+| Bisa diubah sendiri | Tergantung model | Semua kodenya terbuka |
+| Pemasangan | Tinggal tempel | Perlu merakit dan upload kode sekali |
 
 ## Cara pasang
 
@@ -161,6 +182,22 @@ Angka derajat di sini adalah perintah ke servo. Gerak aslinya bisa lebih kecil, 
 
 </details>
 
+## Jadwal dan hitung mundur
+
+| | Hitung mundur | Jadwal |
+| :--- | :--- | :--- |
+| Buat apa | Sekali jalan, misalnya mati 30 menit lagi | Rutin, misalnya nyala tiap 18:00 |
+| Letaknya | Tab **Kontrol** | Tab **Jadwal** |
+| Batas | 1 menit sampai 24 jam, satu per satu | 10 jadwal, hari bebas dipilih |
+| Kalau listrik mati | Lanjut lagi. Kalau telatnya lebih dari 10 menit, dibatalkan | Jadwal yang lewat saat listrik mati dilewati |
+
+Keduanya disimpan di alat, jadi HP boleh dimatikan atau dibawa pergi.
+
+> [!NOTE]
+> Jadwal butuh jam yang benar. Alat mengambilnya dari internet tiap kali menyala. Kalau tidak ada internet, buka halaman webnya sekali dari HP, dan alat memakai jam HP kamu sampai listriknya mati.
+
+Zona waktu bawaannya WIB. Kalau HP kamu WITA, WIT, atau zona lain, tab **Jadwal** menampilkan tombol **Samakan dengan HP**.
+
 ## Ganti jadi merek sendiri
 
 | Yang diganti | Caranya |
@@ -172,7 +209,20 @@ Angka derajat di sini adalah perintah ke servo. Gerak aslinya bisa lebih kecil, 
 
 ## Kontrol dari luar rumah (MQTT)
 
-Bagian ini opsional. Tanpa MQTT, alat tetap jalan di WiFi rumah.
+Bagian ini opsional. Tanpa tambahan apa pun, alat bisa dikontrol dari semua perangkat di WiFi rumah.
+
+Buat mengontrolnya dari mana saja, pilih salah satu:
+
+| Cara | Yang dibutuhkan | Cocok buat |
+| :--- | :--- | :--- |
+| VPN ke rumah, misalnya Tailscale atau WireGuard | Satu perangkat di rumah yang selalu menyala, misalnya PC, Raspberry Pi, atau router yang mendukung | Yang mau halaman ini tampil sama persis. Buka lewat alamat IP alat |
+| Home Assistant | Home Assistant yang sudah bisa dibuka dari luar, ditambah MQTT | Yang sudah punya banyak alat pintar |
+| Panel web sendiri | Broker MQTT, ditambah web di hosting atau VPS | Yang bisa membuat web. Panelnya tidak termasuk di repo ini |
+
+> [!WARNING]
+> Sambungan MQTT alat ini tidak terenkripsi. Kalau brokernya ada di internet, pakai username dan password khusus buat alat ini, lalu batasi izinnya ke topic alat ini saja.
+
+### Menyambungkan ke MQTT
 
 Centang **Pakai MQTT** di tab **Setelan**, lalu isi alamat broker kamu.
 
@@ -180,6 +230,7 @@ Centang **Pakai MQTT** di tab **Setelan**, lalu isi alamat broker kamu.
 | :--- | :--- | :--- |
 | `switch/<nama>/cmd` | ke alat | `{"cmd_id":123,"state":"on"}` atau `"off"` |
 | `switch/<nama>/ack` | dari alat | `{"cmd_id":123,"state":"on"}` |
+| `switch/<nama>/state` | dari alat | `on` atau `off`, perintah terakhir dari mana pun, termasuk jadwal. Retained |
 | `switch/<nama>/status` | dari alat | `online` atau `offline`, retained |
 
 `cmd_id` bebas diisi. Alat mengirimkannya balik supaya pengirim tahu perintah mana yang diterima. Kata `switch` di depan bisa diganti di Setelan.
@@ -195,8 +246,7 @@ mqtt:
       command_topic: switch/SAKLAR-XXXX/cmd
       payload_on: '{"cmd_id":1,"state":"on"}'
       payload_off: '{"cmd_id":1,"state":"off"}'
-      state_topic: switch/SAKLAR-XXXX/ack
-      value_template: '{{ value_json.state }}'
+      state_topic: switch/SAKLAR-XXXX/state
       state_on: 'on'
       state_off: 'off'
       availability_topic: switch/SAKLAR-XXXX/status
@@ -208,7 +258,7 @@ mqtt:
 
 - **Alat tidak bisa melihat lampu.** Status di layar adalah perintah terakhir. Kalau saklar dipencet tangan, statusnya tidak ikut berubah.
 - **Halaman web awalnya tanpa password.** Siapa pun di WiFi kamu bisa membukanya. Isi password di tab Setelan kalau perlu.
-- **Jangan buka port alat ini ke internet.** Halaman web dan MQTT-nya tidak terenkripsi. Dari luar rumah, pakai VPN atau broker di jaringan yang kamu percaya.
+- **Jangan buka port alat ini ke internet.** Halaman web dan MQTT-nya tidak terenkripsi. Dari luar rumah, pakai salah satu cara di [bagian ini](#kontrol-dari-luar-rumah-mqtt).
 - **Lupa password?** Saat alat menyala dan tersambung WiFi, tahan tombol **FLASH** di NodeMCU selama 5 detik. WiFi, password, dan kalibrasi terhapus, lalu setel lagi dari awal.
 
 ## Masalah umum
@@ -219,6 +269,7 @@ mqtt:
 | Servo tidak bergerak sama sekali | Cek kabel sinyal di D1, dan pastikan GND servo tersambung ke GND NodeMCU |
 | WiFi `SAKLAR-XXXX` tidak muncul | Tunggu 1 menit. Alat mencoba WiFi lama dulu sebelum membuat WiFi sendiri |
 | Halaman tidak bisa dibuka | HP harus di WiFi yang sama. Matikan data seluler, lalu coba alamat IP |
+| Jadwal tidak jalan | Lihat **Jam alat** di tab Jadwal. Jam dan zona waktunya harus benar |
 | MQTT tidak tersambung | Cek alamat, port, username, dan password. Serial Monitor menampilkan kode gagalnya |
 
 Belum ketemu solusinya? Buka [Issues](../../issues), lalu ceritakan jenis board, servo, adaptor, dan isi Serial Monitor.
@@ -241,16 +292,21 @@ Kode, perbaikan README, dan foto pemasangan kamu semuanya diterima lewat pull re
 firmware/saklar-servo/
 ├── saklar-servo.ino    servo, web server, WiFi, MQTT
 ├── calibration.h       hitungan sudut dan batas aman
+├── schedule.h          hitungan jadwal
 ├── web_page.h          halaman web
-└── config.h            judul, pin, dan rentang pulsa servo
+└── config.h            judul, pin, zona waktu, dan rentang pulsa servo
 tools/simulator.mjs     alat pura-pura
 test/                   tes hitungan dan API
 ```
 
-Jalankan dua tes ini sebelum mengirim perubahan:
+Jalankan tiga tes ini sebelum mengirim perubahan:
 
 ```bash
 c++ -std=c++17 test/calibration_test.cpp -o /tmp/calibration_test && /tmp/calibration_test
+```
+
+```bash
+c++ -std=c++17 test/schedule_test.cpp -o /tmp/schedule_test && /tmp/schedule_test
 ```
 
 ```bash
@@ -265,14 +321,21 @@ Semua `POST` memakai form (`application/x-www-form-urlencoded`) dan membalas sta
 
 | Alamat | Isi | Fungsi |
 | :--- | :--- | :--- |
-| `GET /api/state` | | Status, kalibrasi, WiFi, MQTT |
+| `GET /api/state` | | Status, jadwal, hitung mundur, kalibrasi, WiFi, MQTT |
 | `POST /api/switch` | `state=on` atau `off` | Tekan saklar |
+| `POST /api/timer` | `state`, `minutes` (1 sampai 1440) | Mulai hitung mundur |
+| `POST /api/timer/cancel` | | Batalkan hitung mundur |
+| `POST /api/schedule` | `minute` (0 sampai 1439), `days`, `state`, `enabled` | Tambah jadwal. Tambahkan `id` buat mengubah yang sudah ada |
+| `POST /api/schedule/delete` | `id` | Hapus jadwal |
+| `POST /api/clock` | `epoch` | Titip jam. Diabaikan kalau alat sudah punya jam |
 | `POST /api/calibration` | `neutral`, `onPress`, `offPress`, `reversed`, `holdMs`, `settleMs` | Simpan kalibrasi |
 | `POST /api/calibration/test` | sama, ditambah `state` | Coba tekan tanpa menyimpan |
 | `POST /api/calibration/neutral` | `neutral` | Gerakkan ke posisi tengah tanpa menyimpan |
-| `POST /api/settings` | `title`, `name`, `webPass`, `mqttOn`, `mqttHost`, dan lainnya | Simpan setelan |
+| `POST /api/settings` | `title`, `name`, `tz`, `webPass`, `mqttOn`, `mqttHost`, dan lainnya | Simpan setelan |
 | `POST /api/restart` | | Restart |
 | `POST /api/wifi/reset` | | Hapus WiFi lalu restart |
+
+`days` adalah jumlah dari hari yang dipilih: Minggu 1, Senin 2, Selasa 4, Rabu 8, Kamis 16, Jumat 32, Sabtu 64. Setiap hari berarti 127.
 
 ```bash
 curl -d state=on http://saklar-xxxx.local/api/switch

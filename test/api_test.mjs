@@ -48,6 +48,38 @@ try {
   r = await call('/api/calibration', { neutral: 90, onPress: 75, offPress: 75, reversed: 1, holdMs: 200, settleMs: 500 });
   check('simpan kalibrasi', r.code === 200 && r.d.cal.onPress === 75 && r.d.cal.reversed === true && r.d.cal.holdMs === 200, r.d);
 
+  // Hitung mundur
+  r = await call('/api/timer', { state: 'off', minutes: 30 });
+  check('hitung mundur jalan', r.code === 200 && r.d.timer?.on === false && r.d.timer.left > 1795 && r.d.timer.left <= 1800, r.d.timer);
+  check('hitung mundur tidak langsung menekan', r.d.state === 'on' && r.d.source !== 'Hitung mundur', r.d.source);
+  for (const bad of [{ state: 'off' }, { state: 'off', minutes: 0 }, { state: 'off', minutes: 1441 }, { state: 'off', minutes: -5 }, { state: 'off', minutes: '-' }, { state: 'x', minutes: 5 }])
+    check('hitung mundur ditolak ' + JSON.stringify(bad), (await call('/api/timer', bad)).code === 400);
+  check('yang ditolak tidak mengubah hitung mundur', (await call('/api/state')).d.timer?.left > 1790);
+  check('nyalakan tidak membatalkan "matikan"', (await call('/api/switch', { state: 'on' })).d.timer !== null);
+  check('sudah dimatikan = hitung mundur selesai', (await call('/api/switch', { state: 'off' })).d.timer === null);
+  await call('/api/timer', { state: 'on', minutes: 1440 });
+  check('batalkan hitung mundur', (await call('/api/timer/cancel', { ok: 1 })).d.timer === null);
+
+  // Jadwal
+  r = await call('/api/schedule', { minute: 1080, days: 127, state: 'on', enabled: 1 });
+  check('tambah jadwal', r.code === 200 && r.d.schedules.length === 1 && r.d.schedules[0].id === 1 && r.d.schedules[0].minute === 1080 && r.d.schedules[0].on, r.d.schedules);
+  r = await call('/api/schedule', { minute: 330, days: 62, state: 'off' });
+  check('jadwal kedua', r.d.schedules.length === 2 && r.d.schedules[1].id === 2 && r.d.schedules[1].on === false && r.d.schedules[1].enabled, r.d.schedules);
+  r = await call('/api/schedule', { id: 2, enabled: 0 });
+  check('matikan jadwal tanpa mengubah isinya', r.d.schedules[1].enabled === false && r.d.schedules[1].minute === 330 && r.d.schedules[1].days === 62, r.d.schedules);
+  for (const bad of [{ minute: 1440, days: 1 }, { minute: -1, days: 1 }, { minute: 'x', days: 1 }, { minute: 5, days: 0 }, { minute: 5, days: 128 }, { minute: 5 }, { minute: 5, days: 1, state: 'x' }])
+    check('jadwal ditolak ' + JSON.stringify(bad), (await call('/api/schedule', bad)).code === 400);
+  check('ubah jadwal yang tidak ada', (await call('/api/schedule', { id: 9, minute: 5 })).code === 404 && (await call('/api/schedule/delete', { id: 99 })).code === 404);
+  r = await call('/api/schedule/delete', { id: 1 });
+  check('hapus jadwal', r.d.schedules.length === 1 && r.d.schedules[0].id === 2, r.d.schedules);
+  for (let i = 0; i < 9; i++) r = await call('/api/schedule', { minute: i, days: 1, state: 'on' });
+  check('nomor kosong dipakai lagi, sampai 10', r.code === 200 && r.d.schedules.length === 10 && r.d.schedules.map(s => s.id).join() === '1,2,3,4,5,6,7,8,9,10', r.d.schedules?.map(s => s.id));
+  check('jadwal ke-11 ditolak', (await call('/api/schedule', { minute: 1, days: 1, state: 'on' })).code === 400);
+  check('zona waktu', (await call('/api/settings', { tz: -210 })).d.clock.tz === -210 && (await call('/api/settings', { tz: 900 })).code === 400);
+  check('jam ngawur ditolak', (await call('/api/clock', { epoch: 5 })).code === 400);
+  const clock = (await call('/api/clock', { epoch: 1800000000 })).d.clock.epoch;
+  check('jam HP tidak menimpa jam yang sudah benar', Math.abs(clock - Date.now() / 1000) < 5, clock);
+
   for (const bad of [{ title: '' }, { title: '   ' }, { title: 'x'.repeat(65) }, { name: '' }, { name: 'ada spasi' }, { name: 'a/b' }, { name: '-a' }, { name: 'x'.repeat(25) }, { mqttOn: 1, mqttHost: '' }, { mqttPort: 0 }, { mqttPort: 70000 }, { mqttPort: 'x' }, { mqttPrefix: 'a/#' }, { mqttPrefix: '' }])
     check('setelan ditolak ' + JSON.stringify(bad), (await call('/api/settings', bad)).code === 400);
   r = await call('/api/settings', { title: 'Saklar <b>Kamar</b> & "Ibu" 💡' });
